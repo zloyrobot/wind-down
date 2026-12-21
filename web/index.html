@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wind Down: clean a watch</title>
+<meta name="description" content="A calm little game: clean a dirty watch with a brush, a cloth and a toothpick until it ticks again.">
+<!-- the tab icon (web/favicon.svg; tools/icons.mjs draws the .ico and the iPhone one from it; the build puts all three at the site root) -->
+<link rel="icon" href="./favicon.ico" sizes="48x48"><link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<!-- the link preview (tools/og.mjs draws the picture); one address for search and links: clean.zloyrobot.dev (the .xyz domain serves the same page) -->
+<link rel="canonical" href="https://clean.zloyrobot.dev/"><meta property="og:type" content="website"><meta property="og:url" content="https://clean.zloyrobot.dev/">
+<meta property="og:title" content="Wind Down: clean a watch"><meta property="og:description" content="A calm little game: clean a dirty watch until it ticks again.">
+<meta property="og:image" content="https://clean.zloyrobot.dev/assets/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A watch, half dirty, half cleaned"><meta name="twitter:card" content="summary_large_image">
+<!-- the Draco decoder downloads alongside the code, not after it (models.js) -->
+<link rel="preload" href="../node_modules/three/examples/jsm/libs/draco/draco_wasm_wrapper.js" as="fetch" crossorigin><link rel="preload" href="../node_modules/three/examples/jsm/libs/draco/draco_decoder.wasm" as="fetch" crossorigin>
+<style>
+html,body{margin:0;height:100%;background:#14110f;overflow:hidden;font:14px/1.4 system-ui,sans-serif;color:#d9d2c8}
+canvas{display:block;touch-action:none}
+#top{position:fixed;left:16px;right:16px;top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:none}#tools{pointer-events:auto}
+#bar{position:fixed;left:16px;right:60px;bottom:16px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+button:hover{background:#000b}
+button{font:inherit;color:inherit;background:#0008;border:1px solid #fff3;border-radius:8px;padding:8px 14px;cursor:pointer}
+button:focus-visible,#zoom:focus-visible{outline:2px solid #6cc}
+[aria-pressed=true]{background:#d9d2c8;color:#1a1512;border-color:#d9d2c8}[aria-pressed=true]:hover{background:#fff}
+#ring{position:fixed;left:0;top:0;border:1.5px solid #fffc;border-radius:50%;box-shadow:0 0 0 1px #0006;pointer-events:none;box-sizing:border-box}#ring[hidden]{display:none}
+#meter{margin-left:auto;padding:4px 10px;font-variant-numeric:tabular-nums;pointer-events:auto;white-space:nowrap}#meter:empty{display:none}
+#q{flex-basis:100%;display:flex;justify-content:flex-end}#q[hidden]{display:none}
+#q>div{pointer-events:auto;background:#000b;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:auto auto;gap:8px 10px;align-items:center;max-width:100%;box-sizing:border-box}
+#q .seg button{padding:6px 10px}#qi,#qb,#qt{grid-column:1/-1}#qi{font-size:12px;opacity:.75;max-width:300px}#qb[disabled]{opacity:.5;cursor:default}
+#qt table{border-collapse:collapse;font-variant-numeric:tabular-nums}#qt th,#qt td{padding:3px 9px;text-align:right}#qt th{font-weight:400;opacity:.7}#qt .over{color:#f9a07a}#qt .cur{outline:1.5px solid #d9d2c8;border-radius:4px}#qt p{margin:6px 0 0;font-size:12px;opacity:.75;max-width:300px}
+#hint{background:#0008;border-radius:8px;padding:8px 12px;text-wrap:balance}
+/* while the watch loads: a dark picture of it (tools/shot.mjs), the page's own first frame. The camera keeps the watch's width: from 4:5 to 16:9 the 4:5 picture spans the width and is cropped
+   top and bottom, wider windows keep the height of 16:9; narrower than 4:5 the 0.62 one covers the window. The first real frame looks the same, and the picture fades out over it (main.js) */
+#shot{position:fixed;inset:0;background:#020101;pointer-events:none;transition:opacity .6s}#shot.gone{opacity:0}
+#shot img{position:absolute;left:50%;top:50%;width:min(100vw,178vh);aspect-ratio:4/5;transform:translate(-50%,-50%)}
+@media (max-aspect-ratio:4/5){#shot img{left:0;top:0;width:100%;height:100%;object-fit:cover;transform:none}}
+/* the spinner in the middle of the picture, while the watch loads: it fades out with the picture */
+#shot i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;box-sizing:border-box;border:3px solid #fff2;border-top-color:#fffc;border-radius:50%;animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+#zoom{position:fixed;right:12px;top:50%;width:32px;height:min(44vh,320px);min-height:120px;padding:14px 0;transform:translateY(-50%);background:#0006;border-radius:16px;touch-action:none;cursor:ns-resize;outline-offset:2px}
+#zoom:hover{background:#0009}
+#zoom>div{position:relative;height:100%}
+#zoom b{position:absolute;left:50%;width:8px;height:1px;margin:-.5px 0 0 -4px;background:#fff7}
+#zoom b.big{width:16px;margin-left:-8px;background:#fffd}
+#zoom i{position:absolute;left:50%;width:26px;height:4px;margin:-2px 0 0 -13px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px #0009,0 0 8px #fff6}
+@media (max-width:480px){.seg button{padding:8px 10px}}
+/* the chronograph's five tools on the narrowest phones */
+@media (max-width:380px){#tools:has(button:nth-child(5)) button{padding:8px 6px}}
+/* the console's six: two rows of three */
+@media (max-width:600px){#tools:has(button:nth-child(6)){display:grid;grid-template-columns:repeat(3,auto);& button{padding:8px 10px;white-space:nowrap;margin-top:-1px;border-radius:0}& :nth-child(1){border-top-left-radius:8px}& :nth-child(3){border-top-right-radius:8px}& :nth-child(4){border-bottom-left-radius:8px}& :nth-child(6){border-bottom-right-radius:8px}}}
+@media (pointer:coarse){#zoom{display:none}#bar{right:16px}}
+/* the finish (finish.js): once it's clean — hands or tools, a line for a few seconds, what comes next; nothing over the thing itself */
+#mode,#after{display:none}body.done #mode,body.done #after{display:flex}body.hands #tools{display:none}#mode{pointer-events:auto}
+#after{flex-wrap:wrap;align-items:center;gap:8px;pointer-events:auto}#after .btn{padding:8px 14px;text-decoration:none}
+#by{padding:8px 4px;opacity:.8;text-shadow:0 1px 3px #000}#by a{color:inherit;padding:8px 2px}#by a:hover{color:#fff}
+#doneLine{margin:0;font-size:clamp(24px,4vw,34px);font-weight:700;line-height:1.15;color:#f2ece2;text-shadow:0 2px 12px #000c;animation:line 7s both}#doneLine:empty{display:none}
+@keyframes line{0%{opacity:0;transform:translateY(8px)}8%,80%{opacity:1;transform:none}to{opacity:0}}
+/* the clip, ?story=… or ?hook=… (finish.js): the before/after clip — first the reel as it's being made, then the video — and what to do with it */
+body.fin #top,body.fin #bar,body.fin #zoom,body.fin #ring,body.fin>canvas{visibility:hidden}
+#fin{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:clamp(20px,4vw,56px);padding:24px;box-sizing:border-box;background:#0d0b0a}#fin[hidden]{display:none}
+#finClip{height:min(88vh,calc((100vw - 48px) * 16 / 9));aspect-ratio:9/16;border-radius:14px;overflow:hidden;background:#000;box-shadow:0 10px 40px #000a;flex:none}
+#finClip>*{display:block;width:100%;height:100%;object-fit:contain}
+.fin-side{width:min(320px,100%);display:flex;flex-direction:column;gap:12px}.fin-side [hidden]{display:none}
+.fin-side h2{margin:0;font-size:26px;line-height:1.15;font-weight:700;color:#f2ece2}
+#finStatus{margin:0;font-size:13px;opacity:.65}#finStatus:empty{display:none}
+.fin-side a.btn,.fin-side button{display:block;text-align:center;text-decoration:none;font-size:15px;padding:11px 14px}
+.fin-side .main{background:#d9d2c8;color:#1a1512;border-color:#d9d2c8;font-weight:600}.fin-side .main:hover{background:#fff}
+a.btn{font:inherit;color:inherit;background:#0008;border:1px solid #fff3;border-radius:8px}a.btn:hover{background:#000b}
+.fin-by{margin:10px 0 0;font-size:14px;opacity:.85}.fin-links{display:flex;gap:8px}.fin-links a{flex:1}
+#finClose{margin-top:6px;background:none;border-color:#fff2;opacity:.85}
+@media (max-aspect-ratio:4/5){#fin{flex-direction:column;justify-content:flex-start;gap:14px;padding:16px;overflow:auto}#finClip{height:min(50vh,calc((100vw - 32px) * 16 / 9))}.fin-side{gap:9px}.fin-side h2{font-size:22px}}
+</style>
+<div id="shot"><picture><source media="(max-aspect-ratio: 4/5)" srcset="./assets/shot_tall.webp"><img src="./assets/shot_wide.webp" alt=""></picture><i></i></div>
+<!-- ?watch=chrono, ?watch=compass, ?watch=console: its own picture (stage.js; tools/shot.mjs chrono|compass|console) -->
+<script>{ const w = new URLSearchParams(location.search).get('watch'); if (['chrono', 'compass', 'console'].includes(w)) for (const e of document.querySelectorAll('#shot source,#shot img')) e[e.srcset ? 'srcset' : 'src'] = (e.srcset || e.getAttribute('src')).replace('./assets/', './assets/' + w + '/'); }</script>
+<div id="ring" hidden></div>
+<div id="top"><div class="seg" id="mode" role="group" aria-label="Hold it or clean it"><button id="mHands" aria-pressed="false">Hands</button><button id="mTools" aria-pressed="true">Tools</button></div><div class="seg" id="tools" role="group" aria-label="Tool"></div><button id="meter" aria-expanded="false" aria-controls="q" title="Image quality"></button>
+<div id="q" hidden><div role="group" aria-label="Quality"><span>Resolution</span><span class="seg" id="qr"></span><span>Antialiasing</span><span class="seg" id="qaa"></span><span>Shadows</span><span class="seg" id="qsh"></span><span>Shadow updates</span><span class="seg" id="qhz"></span><div id="qi"></div><button id="qb">Measure all options</button><div id="qt"></div></div></div></div>
+<div id="zoom" role="slider" tabindex="0" aria-label="Zoom" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"><div><i></i></div></div>
+<div id="bar"><p id="doneLine" role="status"></p><span id="hint">Loading…</span>
+<div id="after"><button id="redo">Get it dirty again</button><a id="next" class="btn"></a><span id="by">Made by <b class="handle"></b> · <a class="linkedin" target="_blank" rel="noopener">LinkedIn</a> · <a class="youtube" target="_blank" rel="noopener">YouTube</a></span></div></div>
+<div id="fin" hidden role="dialog" aria-labelledby="finTitle"><div id="finClip"></div><div class="fin-side">
+<h2 id="finTitle">It's ticking again.</h2><p id="finStatus" role="status"></p>
+<button id="finShare" class="main" hidden>Share the clip</button><a id="finSave" class="btn" hidden>Download the clip</a>
+<p class="fin-by">Made by <b class="handle"></b>. Follow along:</p><div class="fin-links"><a class="btn linkedin" target="_blank" rel="noopener">LinkedIn</a><a class="btn youtube" target="_blank" rel="noopener">YouTube</a></div>
+<button id="finClose" hidden>Keep cleaning</button></div></div>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/","three-mesh-bvh":"../node_modules/three-mesh-bvh/build/index.module.js"}}</script>
+<script type="module" src="./src/main.js"></script></html>

@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+.DS_Store
+*.blend1
+# generated: npm run build → site/; blender/textures.py and dirt.py → tex/; render.py → out/ and watch.blend
+site/
+tex/
+out/
+watch.blend
